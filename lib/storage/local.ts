@@ -65,10 +65,7 @@ export class LocalStore implements MealStore {
   async create(meal: NewMeal) {
     const id = randomUUID();
     let photoFile: string | null = null;
-    if (meal.photo) {
-      photoFile = `${id}.${extensionFor(meal.photo.mimeType)}`;
-      fs.writeFileSync(path.join(/* turbopackIgnore: true */ this.photoDir, photoFile), meal.photo.bytes);
-    }
+    if (meal.photo) photoFile = `${id}.${extensionFor(meal.photo.mimeType)}`;
     const values: Record<string, SQLInputValue> = {
       id,
       created_at: meal.created_at,
@@ -82,9 +79,15 @@ export class LocalStore implements MealStore {
       ai_items: meal.ai_items && JSON.stringify(meal.ai_items),
     };
     const columns = Object.keys(values);
-    this.db
-      .prepare(`insert into meals (${columns.join(", ")}) values (${columns.map(() => "?").join(", ")})`)
-      .run(...Object.values(values));
+    try {
+      if (meal.photo && photoFile) fs.writeFileSync(this.photoPath(photoFile), meal.photo.bytes);
+      this.db
+        .prepare(`insert into meals (${columns.join(", ")}) values (${columns.map(() => "?").join(", ")})`)
+        .run(...Object.values(values));
+    } catch (err) {
+      if (photoFile) this.removePhoto(photoFile);
+      throw err;
+    }
     return toMeal(this.row(id)!);
   }
 
@@ -105,14 +108,14 @@ export class LocalStore implements MealStore {
     const row = this.row(id);
     if (!row) return false;
     this.db.prepare("delete from meals where id = ?").run(id);
-    if (row.photo_file) fs.rmSync(path.join(/* turbopackIgnore: true */ this.photoDir, String(row.photo_file)), { force: true });
+    if (row.photo_file) this.removePhoto(String(row.photo_file));
     return true;
   }
 
   async photo(id: string): Promise<MealImage | null> {
     const file = this.row(id)?.photo_file;
     if (!file) return null;
-    const fullPath = path.join(/* turbopackIgnore: true */ this.photoDir, String(file));
+    const fullPath = this.photoPath(String(file));
     return fs.existsSync(fullPath) ? sniffImage(fs.readFileSync(fullPath)) : null;
   }
 
@@ -144,6 +147,19 @@ export class LocalStore implements MealStore {
 
   saveAiConfig(config: AiConfig) {
     this.saveSetting("ai", config);
+  }
+
+  private photoPath(file: string) {
+    return path.join(/* turbopackIgnore: true */ this.photoDir, file);
+  }
+
+  /** The meal itself is already gone or was never saved, so a stuck file is only logged. */
+  private removePhoto(file: string) {
+    try {
+      fs.rmSync(this.photoPath(file), { force: true });
+    } catch (err) {
+      console.error("Couldn't delete a photo:", err);
+    }
   }
 
   private row(id: string) {

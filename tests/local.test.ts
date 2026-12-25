@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertLocalRequest } from "../lib/localAccess";
 import { LocalStore } from "../lib/storage/local";
 import type { NewMeal } from "../lib/storage/types";
@@ -57,6 +57,24 @@ describe("local storage", () => {
     expect(await store.remove(id)).toBe(true);
     expect(fs.readdirSync(path.join(dir, "photos"))).toEqual([]);
     expect(await store.remove(id)).toBe(false);
+  });
+
+  it("leaves no photo behind when a meal can't be saved", async () => {
+    const broken = meal({ photo: { bytes: jpeg, mimeType: "image/jpeg" }, notes: null as unknown as string });
+    await expect(store.create(broken)).rejects.toThrow();
+    expect(fs.readdirSync(path.join(dir, "photos"))).toEqual([]);
+  });
+
+  it("deletes a meal even if its photo can't be deleted", async () => {
+    const { id } = await store.create(meal({ photo: { bytes: jpeg, mimeType: "image/jpeg" } }));
+    const file = path.join(dir, "photos", `${id}.jpg`);
+    fs.rmSync(file);
+    fs.mkdirSync(file); // A folder can't be removed like a file, which stands in for a locked photo.
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await store.remove(id)).toBe(true);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+    expect(await store.get(id)).toBeNull();
   });
 
   it("keeps settings after a restart", async () => {
