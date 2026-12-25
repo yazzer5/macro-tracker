@@ -128,6 +128,14 @@ describe("OpenAI-compatible servers", () => {
     expect(seen).toHaveLength(2);
   });
 
+  it("explains when the AI ran out of room", async () => {
+    const { config } = await serve(() => ({
+      status: 200,
+      body: { choices: [{ finish_reason: "length", message: { content: "" } }] },
+    }));
+    await expect(analyzeMeal(config, { note: "rice" })).rejects.toThrow(/ran out of room/);
+  });
+
   it("explains when the server isn't running", async () => {
     const config = { provider: "openai-compatible" as const, baseUrl: "http://127.0.0.1:1/v1", model: "m" };
     await expect(analyzeMeal(config, { note: "rice" })).rejects.toThrow(/Is it running/);
