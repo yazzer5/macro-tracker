@@ -27,12 +27,28 @@ function dayLabel(day: string, today: string): string {
 }
 
 export default function Dashboard() {
-  const today = dayKey(new Date());
+  const [today, setToday] = useState(() => dayKey(new Date()));
   const [day, setDay] = useState(today);
   const [meals, setMeals] = useState<MealRecord[] | null>(null);
   const [settings, setSettings] = useState<SettingsResponse | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [error, setError] = useState("");
+
+  // Moves on to the new day when the app is left open past midnight.
+  useEffect(() => {
+    const check = () => {
+      const now = dayKey(new Date());
+      if (now === today) return;
+      setToday(now);
+      setDay((shown) => (shown === today ? now : shown));
+    };
+    const timer = setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [today]);
 
   const loadMeals = useCallback(async (forDay: string) => {
     const query = new URLSearchParams({
