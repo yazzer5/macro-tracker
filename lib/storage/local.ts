@@ -39,7 +39,8 @@ export class LocalStore implements MealStore {
 
   constructor(dir: string) {
     this.photoDir = path.join(/* turbopackIgnore: true */ dir, "photos");
-    fs.mkdirSync(this.photoDir, { recursive: true });
+    // The folder holds the saved API key, so other accounts on this computer can't open it.
+    fs.mkdirSync(this.photoDir, { recursive: true, mode: 0o700 });
     // Loaded this way because bundlers don't all recognise node:sqlite yet.
     const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
     this.db = new DatabaseSync(path.join(/* turbopackIgnore: true */ dir, "macro-tracker.db"));
