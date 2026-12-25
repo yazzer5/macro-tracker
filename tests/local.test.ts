@@ -84,6 +84,15 @@ describe("who can use local mode", () => {
     expect(check({})).toThrow();
   });
 
+  it("refuses other websites on network addresses, where browsers send only an origin", () => {
+    const host = "192.168.1.20:3000";
+    expect(check({ host, origin: "http://192.168.1.20:3000" })).not.toThrow();
+    for (const origin of ["https://evil.example", "http://192.168.1.20:8080", "null"]) {
+      expect(check({ host, origin })).toThrow();
+    }
+    expect(check({ host: "localhost:3000", origin: "https://tracker.home" }, "tracker.home")).not.toThrow();
+  });
+
   it("allows hosts the user added", () => {
     expect(check({ host: "tracker.home:3000" }, "nas.home, tracker.home")).not.toThrow();
   });
