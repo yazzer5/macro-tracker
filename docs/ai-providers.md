@@ -4,6 +4,8 @@ The app needs a model that accepts images. Without one you can still enter meals
 
 When you run the app on your computer, set this up in **Settings**, then select **Save and test connection**. The test uses text only, so log one photo afterwards to check that the model reads images.
 
+You can also set the environment variables shown for each option on your own computer. Settings saved in the app override them. A blank key in Settings keeps the current key, as long as the provider and server address stay the same. A key from the environment isn't copied into the app's database, so you can change it there later. To go back to the environment's settings, select **Clear saved AI settings**.
+
 When you use Supabase, set the environment variables shown for each option instead.
 
 ## Claude

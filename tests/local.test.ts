@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertLocalRequest } from "../lib/localAccess";
 import { LocalStore } from "../lib/storage/local";
 import type { NewMeal } from "../lib/storage/types";
@@ -50,6 +50,14 @@ describe("local storage", () => {
     expect(await store.corrections(10)).toEqual([{ before: [rice], after: [bigger] }]);
   });
 
+  it("clears the saved AI settings and keeps the targets", async () => {
+    await store.saveTargets({ calories: 2000 });
+    store.saveAiConfig({ provider: "anthropic", model: "m", apiKey: "k" });
+    store.clearAiConfig();
+    expect(store.getAiConfig()).toBeNull();
+    expect(await store.getTargets()).toEqual({ calories: 2000 });
+  });
+
   it("stores a photo and deletes it with the meal", async () => {
     const { id, photo_url } = await store.create(meal({ photo: { bytes: jpeg, mimeType: "image/jpeg" } }));
     expect(photo_url).toBe(`/api/meals/${id}/photo`);
@@ -57,6 +65,24 @@ describe("local storage", () => {
     expect(await store.remove(id)).toBe(true);
     expect(fs.readdirSync(path.join(dir, "photos"))).toEqual([]);
     expect(await store.remove(id)).toBe(false);
+  });
+
+  it("leaves no photo behind when a meal can't be saved", async () => {
+    const broken = meal({ photo: { bytes: jpeg, mimeType: "image/jpeg" }, notes: null as unknown as string });
+    await expect(store.create(broken)).rejects.toThrow();
+    expect(fs.readdirSync(path.join(dir, "photos"))).toEqual([]);
+  });
+
+  it("deletes a meal even if its photo can't be deleted", async () => {
+    const { id } = await store.create(meal({ photo: { bytes: jpeg, mimeType: "image/jpeg" } }));
+    const file = path.join(dir, "photos", `${id}.jpg`);
+    fs.rmSync(file);
+    fs.mkdirSync(file); // A folder can't be removed like a file, which stands in for a locked photo.
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await store.remove(id)).toBe(true);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+    expect(await store.get(id)).toBeNull();
   });
 
   it("keeps settings after a restart", async () => {
@@ -82,6 +108,15 @@ describe("who can use local mode", () => {
     expect(check({ host: "172.32.0.1" })).toThrow();
     expect(check({ host: "192.168.1.20.evil.example" })).toThrow();
     expect(check({})).toThrow();
+  });
+
+  it("refuses other websites on network addresses, where browsers send only an origin", () => {
+    const host = "192.168.1.20:3000";
+    expect(check({ host, origin: "http://192.168.1.20:3000" })).not.toThrow();
+    for (const origin of ["https://evil.example", "http://192.168.1.20:8080", "null"]) {
+      expect(check({ host, origin })).toThrow();
+    }
+    expect(check({ host: "localhost:3000", origin: "https://tracker.home" }, "tracker.home")).not.toThrow();
   });
 
   it("allows hosts the user added", () => {

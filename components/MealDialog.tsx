@@ -71,6 +71,7 @@ interface Props {
 export default function MealDialog({ meal, newMeal, aiReady, onSaved, onDeleted, onClose }: Props) {
   const [type, setType] = useState<MealType>(meal?.meal_type ?? newMeal.type);
   const [when, setWhen] = useState(() => toInputValue(meal?.created_at ?? nowOn(newMeal.day)));
+  const [savedWhen, setSavedWhen] = useState(meal ? when : "");
   const [rows, setRows] = useState<FoodRow[]>(() => (meal ? editableItems(meal).map(toRow) : [toRow()]));
   const [itemsChanged, setItemsChanged] = useState(!meal);
   const [correction, setCorrection] = useState("");
@@ -104,7 +105,10 @@ export default function MealDialog({ meal, newMeal, aiReady, onSaved, onDeleted,
       ...readNutrients(r.text),
     }));
     // Only send the time if it changed, because the input drops the seconds.
-    const timeChanged = !meal || when !== toInputValue(meal.created_at);
+    const timeChanged = when !== savedWhen;
+    if (timeChanged && new Date(when) > new Date()) {
+      throw new Error("A meal can't be in the future. Choose an earlier time.");
+    }
     const res = await api<{ meal: MealRecord }>(meal ? `/api/meals/${meal.id}` : "/api/meals", {
       method: meal ? "PATCH" : "POST",
       json: {
@@ -113,6 +117,7 @@ export default function MealDialog({ meal, newMeal, aiReady, onSaved, onDeleted,
         ...(itemsChanged ? { items } : {}),
       },
     });
+    setSavedWhen(when);
     onSaved(res.meal);
     return res.meal;
   }

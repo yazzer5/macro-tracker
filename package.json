@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "benchmark": "tsx --env-file-if-exists=.env.local benchmark/run.mts",
+    "benchmark:compare": "tsx benchmark/compare.mts",
     "benchmark:fetch": "tsx benchmark/fetch-nutrition5k.mts"
   },
   "dependencies": {
