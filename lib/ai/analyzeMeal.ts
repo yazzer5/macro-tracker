@@ -30,10 +30,10 @@ const SYSTEM_PROMPT = `You estimate the nutrition of a meal for a macro-tracking
 
 For each distinct food or drink the user is having:
 1. Identify it as specifically as you can, including how it was prepared ("chicken thigh, skin on, roasted" rather than "chicken"). List sauces, dressings, spreads and drinks as their own items. If a food was clearly cooked in oil or butter, list that fat as its own item with a realistic amount, unless its values already include it.
-2. Estimate its edible weight in grams as served. Leave out bones, shells and peel. Judge size from things in the frame: a dinner plate is about 27 cm across, a fork about 19 cm long, a tablespoon holds 15 ml. Consider the depth and density of the food, not only the area it covers.
+2. Estimate its edible weight in grams as served. Leave out bones, shells and peel. Judge size from things in the frame: a dinner plate is about 27 cm across, a fork about 19 cm long, a tablespoon holds 15 ml. Consider the depth and density of the food, not only the area it covers. Raw leafy greens are mostly air: a loose cup weighs only 20 to 30 g. Judge each food by what is there instead of assuming a standard serving; a garnish or a few bites can weigh under 20 g.
 3. Give its nutrients per 100 g in the state it is eaten (cooked values for cooked food), using standard food-composition data. Total carbohydrate includes fiber.
 
-The app multiplies weights by per-100 g values itself, so do not add anything up.
+The app multiplies weights by per-100 g values itself, so do not work out nutrient totals.
 
 Rules:
 - Facts from the user (weights, ingredients, brands, how much was eaten) override what you see.
@@ -43,8 +43,15 @@ Rules:
 - Notes are one or two short sentences for the user, saying what is most uncertain and what detail would help. Leave them empty if nothing is worth saying.
 - If there is no food, return an empty items list, "low" confidence, and say so in the notes.`;
 
-const ESTIMATE_FORMAT = `Reply with only a JSON object in this form:
-{"items":[{"name":"","grams":0,"per_100g":{"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"fiber_g":0}}],"confidence":"high","notes":""}`;
+// Judging the whole meal first is meant to stop the weight from growing with the number of
+// foods listed. These instructions are only for new estimates: a correction has no total, and
+// must not drop logged foods just because they can't be seen.
+const ESTIMATE_FORMAT = `Before listing the foods, judge "total_grams": the edible weight of everything the user is having, food and drink together. Judge it from how much of the plate, bowl or glass is filled and how deep, or from the description. Then split that weight among the foods, so that their grams add up to about the total. Weights the user gave stay exactly as given, and the total must fit them.
+
+From a photo, list only foods you can see or the user mentioned, plus any cooking fat. Don't add sides or toppings because they usually come with such a meal. If you can't tell what a food is, describe what you see instead of guessing a specific dish.
+
+Reply with only a JSON object in this form:
+{"total_grams":0,"items":[{"name":"","grams":0,"per_100g":{"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"fiber_g":0}}],"confidence":"high","notes":""}`;
 
 const CORRECTION_FORMAT = `You are correcting a meal that is already logged as a numbered list of foods. Return only what changes; the app keeps every other food as it is.
 - In "items", put each food that is wrong, as it should be, with "replaces" set to its number. For a food that was missing, set "replaces" to 0.
@@ -69,7 +76,9 @@ const verdict = {
   confidence: { type: "string", enum: ["high", "medium", "low"] },
   notes: { type: "string" },
 };
-const ESTIMATE_SCHEMA = object({ items: { type: "array", items: object(food) }, ...verdict });
+// The total comes first because models write the keys in this order. It only guides the split:
+// the app uses the weights of the foods, some of which may be the user's own.
+const ESTIMATE_SCHEMA = object({ total_grams: number, items: { type: "array", items: object(food) }, ...verdict });
 const CORRECTION_SCHEMA = object({
   items: { type: "array", items: object({ replaces: { type: "integer" }, ...food }) },
   removed: { type: "array", items: { type: "integer" } },

@@ -22,6 +22,11 @@ describe("reading the AI's reply", () => {
     expect(parseAnalysis(messy).items).toHaveLength(1);
   });
 
+  it("keeps the weight of each food when the total disagrees", () => {
+    const withTotal = JSON.stringify({ total_grams: 120, ...JSON.parse(reply) });
+    expect(parseAnalysis(withTotal)).toEqual(parseAnalysis(reply));
+  });
+
   it("rejects replies with missing numbers instead of logging zeros", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() => parseAnalysis('{"items":[{"name":"Rice","grams":200}]}')).toThrow(/expected format/);
@@ -122,10 +127,25 @@ describe("OpenAI-compatible servers", () => {
     expect(seen[0].body.messages[1].content[1].image_url.url).toBe("data:image/png;base64,aW1n");
   });
 
+  it("asks for the meal's total weight before its foods, but not in a correction", async () => {
+    const correction = { choices: [{ message: { content: '{"items":[],"removed":[1]}' } }] };
+    const { seen, config } = await serve((b) =>
+      b.response_format.json_schema.schema.properties.removed ? { status: 200, body: correction } : answer
+    );
+    const { items } = await analyzeMeal(config, { note: "rice" });
+    await analyzeMeal(config, { revision: { previous: items, correction: "I didn't have rice" } });
+    const [estimate, revision] = seen.map((s) => s.body.response_format.json_schema.schema);
+    expect(Object.keys(estimate.properties).slice(0, 2)).toEqual(["total_grams", "items"]);
+    expect(estimate.required).toEqual(Object.keys(estimate.properties));
+    expect(revision.properties).not.toHaveProperty("total_grams");
+    expect(seen[1].body.messages[0].content).not.toContain("total_grams");
+  });
+
   it("asks again without a schema when the server doesn't support one", async () => {
     const { seen, config } = await serve((b) => (b.response_format ? { status: 400, body: {} } : answer));
     await analyzeMeal(config, { note: "rice" });
     expect(seen).toHaveLength(2);
+    expect(seen[1].body.messages[0].content).toContain('{"total_grams":0,"items":');
   });
 
   it("explains when the AI ran out of room", async () => {
