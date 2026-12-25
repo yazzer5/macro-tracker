@@ -64,6 +64,8 @@ Treat the numbers as estimates. A photo can't show weight, hidden oil or what is
 
 The AI only identifies foods, their weights and their nutrients per 100 g. The app does the arithmetic itself and corrects values that are physically impossible.
 
+The [accuracy benchmark](benchmark/README.md) measures the error on meals whose real weights are known. We'll publish results here once we have them.
+
 This is not medical advice. Don't use it for decisions such as insulin dosing.
 
 ## Development
