@@ -28,6 +28,13 @@ export default function Dialog({ title, onClose, busy = false, children }: Props
         e.preventDefault();
         if (!busy) onClose();
       }}
+      onClose={() => {
+        // Browsers close a dialog on a repeated Esc even if onCancel refuses.
+        const dialog = ref.current;
+        if (!dialog || dialog.open) return;
+        if (busy) dialog.showModal();
+        else onClose();
+      }}
     >
       <header className="dialog-head">
         <h2>{title}</h2>

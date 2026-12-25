@@ -27,12 +27,29 @@ function dayLabel(day: string, today: string): string {
 }
 
 export default function Dashboard() {
-  const today = dayKey(new Date());
+  const [today, setToday] = useState(() => dayKey(new Date()));
   const [day, setDay] = useState(today);
   const [meals, setMeals] = useState<MealRecord[] | null>(null);
   const [settings, setSettings] = useState<SettingsResponse | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [error, setError] = useState("");
+  const [settingsError, setSettingsError] = useState("");
+
+  // Moves on to the new day when the app is left open past midnight.
+  useEffect(() => {
+    const check = () => {
+      const now = dayKey(new Date());
+      if (now === today) return;
+      setToday(now);
+      setDay((shown) => (shown === today ? now : shown));
+    };
+    const timer = setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [today]);
 
   const loadMeals = useCallback(async (forDay: string) => {
     const query = new URLSearchParams({
@@ -56,7 +73,7 @@ export default function Dashboard() {
   }, [day, loadMeals]);
 
   useEffect(() => {
-    api<SettingsResponse>("/api/settings").then(setSettings, (err) => setError(messageOf(err)));
+    api<SettingsResponse>("/api/settings").then(setSettings, (err) => setSettingsError(messageOf(err)));
   }, []);
 
   /** Puts a new or changed meal in the list, or drops it if it moved to another day. */
@@ -123,6 +140,11 @@ export default function Dashboard() {
         </div>
 
         <section className="log" aria-label="Meals">
+          {settingsError && (
+            <p className="error" role="alert">
+              Settings didn’t load, so meals can’t be logged. Reload the page to try again. {settingsError}
+            </p>
+          )}
           {error && <p className="error" role="alert">{error}</p>}
           {!meals && !error && <p className="quiet">Loading meals…</p>}
           {meals?.length === 0 && (

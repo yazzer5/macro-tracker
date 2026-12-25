@@ -34,7 +34,9 @@ export const POST = route(async (req, ctx) => {
     return { meal };
   }
 
-  const form = await req.formData();
+  const form = await req.formData().catch(() => {
+    throw new AppError("The request wasn't valid form data.");
+  });
   const created_at = parseDate(form.get("created_at"));
   const meal_type = parseMealType(form.get("meal_type"));
   const user_note = parseText(form.get("note"));
