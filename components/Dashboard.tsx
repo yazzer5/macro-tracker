@@ -33,6 +33,7 @@ export default function Dashboard() {
   const [settings, setSettings] = useState<SettingsResponse | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [error, setError] = useState("");
+  const [settingsError, setSettingsError] = useState("");
 
   // Moves on to the new day when the app is left open past midnight.
   useEffect(() => {
@@ -72,7 +73,7 @@ export default function Dashboard() {
   }, [day, loadMeals]);
 
   useEffect(() => {
-    api<SettingsResponse>("/api/settings").then(setSettings, (err) => setError(messageOf(err)));
+    api<SettingsResponse>("/api/settings").then(setSettings, (err) => setSettingsError(messageOf(err)));
   }, []);
 
   /** Puts a new or changed meal in the list, or drops it if it moved to another day. */
@@ -139,6 +140,11 @@ export default function Dashboard() {
         </div>
 
         <section className="log" aria-label="Meals">
+          {settingsError && (
+            <p className="error" role="alert">
+              Settings didn’t load, so meals can’t be logged. Reload the page to try again. {settingsError}
+            </p>
+          )}
           {error && <p className="error" role="alert">{error}</p>}
           {!meals && !error && <p className="quiet">Loading meals…</p>}
           {meals?.length === 0 && (
