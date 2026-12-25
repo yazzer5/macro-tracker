@@ -10,6 +10,8 @@ import {
 
 const MAX_ITEMS = 50;
 const MAX_VALUE = 20_000;
+/** How far a device's clock may run ahead of the server's. */
+const CLOCK_MARGIN_MS = 15 * 60_000;
 
 export function parseMealType(value: unknown): MealType {
   if (!MEAL_TYPES.includes(value as MealType)) {
@@ -22,6 +24,15 @@ export function parseDate(value: unknown): string {
   const date = new Date(typeof value === "string" ? value : NaN);
   if (Number.isNaN(date.getTime())) throw new AppError("That date isn't valid.");
   return date.toISOString();
+}
+
+/** When a meal was eaten. Days are hidden until they start, so a meal dated ahead would seem lost. */
+export function parseMealTime(value: unknown): string {
+  const time = parseDate(value);
+  if (Date.parse(time) > Date.now() + CLOCK_MARGIN_MS) {
+    throw new AppError("A meal can't be in the future. If the time looks right, check this device's clock.");
+  }
+  return time;
 }
 
 export function parseText(value: unknown, max = 1000): string {

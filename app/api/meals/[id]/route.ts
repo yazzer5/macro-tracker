@@ -1,7 +1,7 @@
 import { AppError } from "@/lib/errors";
 import { route } from "@/lib/server";
 import type { MealPatch } from "@/lib/storage/types";
-import { parseDate, parseItems, parseMealType, readJson } from "@/lib/validation";
+import { parseItems, parseMealTime, parseMealType, readJson } from "@/lib/validation";
 
 type Params = { id: string };
 
@@ -10,7 +10,7 @@ export const PATCH = route<Params>(async (req, { store }, { id }) => {
   const body = await readJson(req);
   const patch: MealPatch = {};
   if (body.meal_type !== undefined) patch.meal_type = parseMealType(body.meal_type);
-  if (body.created_at !== undefined) patch.created_at = parseDate(body.created_at);
+  if (body.created_at !== undefined) patch.created_at = parseMealTime(body.created_at);
   if (body.items !== undefined) patch.items = parseItems(body.items);
   const meal = await store.update(id, patch);
   if (!meal) throw new AppError("That meal no longer exists.", 404);
