@@ -1,51 +1,24 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseClientForToken, getBearerToken, errorMessage } from "@/lib/supabase";
-import { MEAL_TYPES, type MealType } from "@/lib/types";
+import { AppError } from "@/lib/errors";
+import { route } from "@/lib/server";
+import type { MealPatch } from "@/lib/storage/types";
+import { parseDate, parseItems, parseMealType, readJson } from "@/lib/validation";
 
-export const runtime = "nodejs";
+type Params = { id: string };
 
-/**
- * PATCH /api/meals/:id — update a meal already logged, currently just its
- * meal_type (breakfast/lunch/dinner/snack). RLS scopes the update to the
- * signed-in user's own rows.
- */
-export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  try {
-    const token = getBearerToken(req);
-    if (!token) {
-      return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-    }
-    const supabase = getSupabaseClientForToken(token);
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-    if (authError || !user) {
-      return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-    }
+/** PATCH /api/meals/:id changes the type, time or foods of a meal. */
+export const PATCH = route<Params>(async (req, { store }, { id }) => {
+  const body = await readJson(req);
+  const patch: MealPatch = {};
+  if (body.meal_type !== undefined) patch.meal_type = parseMealType(body.meal_type);
+  if (body.created_at !== undefined) patch.created_at = parseDate(body.created_at);
+  if (body.items !== undefined) patch.items = parseItems(body.items);
+  const meal = await store.update(id, patch);
+  if (!meal) throw new AppError("That meal no longer exists.", 404);
+  return { meal };
+});
 
-    const body = await req.json();
-    const mealType = body?.mealType;
-    if (typeof mealType !== "string" || !MEAL_TYPES.includes(mealType as MealType)) {
-      return NextResponse.json({ error: "Invalid meal type" }, { status: 400 });
-    }
-
-    const { data, error } = await supabase
-      .from("meals")
-      .update({ meal_type: mealType })
-      .eq("id", params.id)
-      .eq("user_id", user.id)
-      .select()
-      .single();
-
-    if (error) throw error;
-    if (!data) {
-      return NextResponse.json({ error: "Meal not found" }, { status: 404 });
-    }
-
-    return NextResponse.json({ meal: data });
-  } catch (err) {
-    console.error("PATCH /api/meals/[id] failed:", err);
-    return NextResponse.json({ error: errorMessage(err) }, { status: 500 });
-  }
-}
+/** DELETE /api/meals/:id removes a meal and its photo for good. */
+export const DELETE = route<Params>(async (_req, { store }, { id }) => {
+  if (!(await store.remove(id))) throw new AppError("That meal no longer exists.", 404);
+  return { ok: true };
+});

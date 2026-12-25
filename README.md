@@ -1,104 +1,90 @@
 # Macro Tracker
 
-Take a photo of a meal, get calories/protein/carbs/fat/fiber back from Claude's
-vision API, and see it logged with a running daily total. Mobile-first,
-deployed on Vercel.
+Take a photo of a meal and get its calories, protein, carbs, fat and fiber. Fix anything the AI got wrong, and track the day against your targets.
 
-## How it fits together
+You run your own copy, with your own AI key or a model on your own computer. Your meals stay with you.
 
-```
-app/page.tsx            Mobile UI: photo capture, "just logged" card,
-                         today's log + running totals, prev/next day nav.
+## What it does
 
-app/api/meals/route.ts  Thin HTTP layer.
-                         POST -> analyzeFood() then saveMeal(), returns the row.
-                         GET  -> lists meals in a date range for the log view.
+- Estimates a meal from a photo, a description, or both.
+- Lets you correct it: change a weight and the macros follow, edit any number, or tell the AI what it got wrong and have it try again.
+- Shows the AI your recent corrections, so it can judge your usual portions better.
+- Lets you enter meals by hand, with no AI at all.
+- Tracks daily targets for calories, protein, carbs, fat and fiber.
+- Works with Claude, OpenAI, OpenRouter, Ollama, LM Studio, or any server with an OpenAI-compatible API.
 
-lib/analyzeFood.ts       Pure function: image bytes -> Claude vision call ->
-                         validated MealAnalysis JSON. No HTTP/Next.js
-                         dependency, so a future Telegram bot webhook can
-                         call this directly with whatever image bytes it
-                         receives.
+## Quick start
 
-lib/saveMeal.ts          Pure function: uploads the photo to Supabase Storage,
-                         inserts a row into `meals`. A future Google Sheets
-                         sync gets bolted on inside this function (see the
-                         comment above the `return`) without touching the
-                         vision logic at all.
-
-lib/supabase.ts          Server-side Supabase client (singleton).
-lib/types.ts              Shared MealAnalysis / MealRecord types.
-```
-
-The split between `analyzeFood` (Claude call) and `saveMeal` (persistence) is
-deliberate: both the web upload route and any future integration (Telegram
-bot, batch import, etc.) can call them directly without going through an HTTP
-round-trip to this app.
-
-## Data
-
-**Supabase Postgres — `meals` table**
-
-| column          | type        |
-|-----------------|-------------|
-| id              | uuid, pk    |
-| created_at      | timestamptz |
-| image_url       | text        |
-| meal_type       | text (breakfast/lunch/dinner/snack) |
-| items           | jsonb       |
-| total_calories  | numeric     |
-| protein_g       | numeric     |
-| carbs_g         | numeric     |
-| fat_g           | numeric     |
-| fiber_g         | numeric     |
-| confidence      | text        |
-| notes           | text        |
-
-RLS is enabled with open `select`/`insert` policies — this is a single-user
-app with no auth yet. If you add multi-user support later, replace those
-policies with per-user ones.
-
-**Supabase Storage — `meal-photos` bucket** (public read, open insert), holds
-the uploaded meal photos referenced by `image_url`.
-
-Both were provisioned via Supabase migrations, not by hand.
-
-## Environment variables
-
-Set these in Vercel → Project → Settings → Environment Variables (see
-`.env.example` for the shape). Never commit real values.
-
-| var                             | where it's used              |
-|----------------------------------|-------------------------------|
-| `NEXT_PUBLIC_SUPABASE_URL`       | client + server, Supabase URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`  | client + server, Supabase anon/publishable key |
-| `ANTHROPIC_API_KEY`              | server only, Claude vision call |
-
-Reserved for later (not wired up yet, just documented so the pattern is
-consistent when they're added):
-
-| var                                  | future use |
-|---------------------------------------|------------|
-| `TELEGRAM_BOT_TOKEN`                  | Telegram bot webhook handler |
-| `GOOGLE_SERVICE_ACCOUNT_EMAIL`        | Google Sheets sync |
-| `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`  | Google Sheets sync |
-| `GOOGLE_SHEETS_ID`                    | Google Sheets sync |
-
-## Local development
+You need [Node.js](https://nodejs.org) 22.13 or newer and [Git](https://git-scm.com).
 
 ```bash
+git clone https://github.com/yazzer5/macro-tracker.git
+cd macro-tracker
 npm install
-cp .env.example .env.local   # fill in the real values
-npm run dev
+npm run build
+npm start
 ```
 
-## Extending later
+Open <http://localhost:3000>, then open Settings (top right) to connect an AI. There is no account to create: meals and photos are saved in the `data` folder.
 
-- **Telegram bot**: add `app/api/telegram/route.ts` as a webhook handler that
-  downloads the photo Telegram sends, then calls `analyzeFood()` and
-  `saveMeal()` directly — same functions the web UI uses.
-- **Google Sheets sync**: add a `syncMealToGoogleSheets()` call inside
-  `lib/saveMeal.ts` after the Supabase insert succeeds.
-- **Swipe gestures**: the day log currently uses prev/next buttons for
-  simplicity; swap in a touch/swipe handler on `.log` in `app/page.tsx` if
-  you want gesture navigation without changing any data logic.
+[Choosing and connecting an AI](docs/ai-providers.md) covers each option step by step, including free local models.
+
+## Two ways to run it
+
+| | On your computer | Supabase |
+|---|---|---|
+| Best for | Trying it out, full privacy, local models | Using it from your phone anywhere |
+| Accounts needed | None | Supabase and a host such as Vercel, both with free plans |
+| Login | None, so only your own devices can open it | Email and password |
+| Meals are saved | In the `data` folder | In your Supabase project |
+| AI is set up | In the app's settings | With environment variables |
+
+The app uses Supabase when its two environment variables are set, and your computer otherwise. [Setting up Supabase](docs/supabase.md) has the full steps.
+
+### Use it from your phone at home
+
+```bash
+npm run start:lan
+```
+
+Then open `http://<your computer's IP address>:3000` on a phone on the same Wi-Fi. This mode has no login, so anyone on that network can open it. Don't use it on public Wi-Fi or forward the port to the internet.
+
+### Back up or move your data
+
+Stop the app and copy the `data` folder. It also holds the API key saved in Settings, so keep it private.
+
+## How accurate is it?
+
+Treat the numbers as estimates. A photo can't show weight, hidden oil or what is under the sauce, and no model gets around that. These help most:
+
+1. Add what you know. "200 g chicken, one tablespoon of olive oil" beats any photo.
+2. Include something of known size, such as a fork or a standard plate.
+3. Check the weights after each estimate, and correct the ones that are off.
+4. Use a capable model. Small local models misjudge portions more often.
+
+The AI only identifies foods, their weights and their nutrients per 100 g. The app does the arithmetic itself and corrects values that are physically impossible.
+
+This is not medical advice. Don't use it for decisions such as insulin dosing.
+
+## Development
+
+```bash
+npm run dev        # start with live reload
+npm test           # run the tests
+npm run typecheck  # check types
+```
+
+| Path | What's there |
+|---|---|
+| `app/api` | HTTP routes, kept thin |
+| `components` | The interface |
+| `lib/ai` | The prompt, reply parsing and AI providers |
+| `lib/storage` | The `MealStore` interface, with SQLite and Supabase versions |
+| `lib/nutrition.ts` | Portion maths and sanity checks |
+| `supabase/migrations` | The Supabase database |
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to help out.
+
+## License
+
+[MIT](LICENSE)

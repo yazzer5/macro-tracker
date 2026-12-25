@@ -1,76 +1,46 @@
 "use client";
 
-import { useState } from "react";
-import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
+import { useState, type FormEvent } from "react";
+import { supabase } from "@/lib/client";
 
 export default function AuthForm() {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [signupMessage, setSignupMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    setLoading(true);
-    setError(null);
-    setSignupMessage(null);
-
-    const supabase = getSupabaseBrowserClient();
-    const { error: authError } =
-      mode === "signin"
-        ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password });
-
-    if (authError) {
-      setError(authError.message);
-    } else if (mode === "signup") {
-      setSignupMessage("Check your email to confirm your account, then sign in.");
-    }
-    setLoading(false);
+    setBusy(true);
+    setError("");
+    const { error } = await supabase!.auth.signInWithPassword({ email, password });
+    if (error) setError(error.message);
+    setBusy(false);
   }
 
   return (
-    <div className="auth">
-      <h1>Macro Tracker</h1>
-      <form onSubmit={handleSubmit} className="auth-form">
-        <input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-          autoComplete="email"
-        />
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          minLength={6}
-          autoComplete={mode === "signin" ? "current-password" : "new-password"}
-        />
-        <button type="submit" disabled={loading}>
-          {loading ? "Please wait…" : mode === "signin" ? "Sign in" : "Sign up"}
+    <main className="auth">
+      <p className="wordmark">Macro Tracker</p>
+      <form onSubmit={submit} className="stack">
+        <label className="field">
+          <span>Email</span>
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+        </label>
+        <label className="field">
+          <span>Password</span>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            autoComplete="current-password"
+          />
+        </label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="button primary" disabled={busy}>
+          {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
-
-      {error && <p className="error">{error}</p>}
-      {signupMessage && <p className="status">{signupMessage}</p>}
-
-      <button
-        type="button"
-        className="auth-toggle"
-        onClick={() => {
-          setMode((m) => (m === "signin" ? "signup" : "signin"));
-          setError(null);
-          setSignupMessage(null);
-        }}
-      >
-        {mode === "signin" ? "Need an account? Sign up" : "Already have an account? Sign in"}
-      </button>
-    </div>
+    </main>
   );
 }

@@ -1,135 +1,67 @@
-import { NextRequest, NextResponse } from "next/server";
-import { analyzeFood } from "@/lib/analyzeFood";
-import { saveMeal, MEAL_PHOTOS_BUCKET } from "@/lib/saveMeal";
-import { getSupabaseClientForToken, getBearerToken, errorMessage } from "@/lib/supabase";
-import { MEAL_TYPES, type MealRecord, type MealType } from "@/lib/types";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { analyzeMeal } from "@/lib/ai/analyzeMeal";
+import { AppError } from "@/lib/errors";
+import { requireAi, route } from "@/lib/server";
+import { sniffImage } from "@/lib/storage/shared";
+import { parseDate, parseItems, parseMealType, parseText, readJson } from "@/lib/validation";
 
-export const runtime = "nodejs";
+export const maxDuration = 300;
 
-const SIGNED_URL_TTL_SECONDS = 60 * 60; // 1 hour — regenerated on every fetch
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
-async function withSignedUrl(
-  supabase: SupabaseClient,
-  meal: MealRecord
-): Promise<MealRecord> {
-  const { data, error } = await supabase.storage
-    .from(MEAL_PHOTOS_BUCKET)
-    .createSignedUrl(meal.image_url, SIGNED_URL_TTL_SECONDS);
-  if (error || !data) return meal;
-  return { ...meal, image_url: data.signedUrl };
-}
-
-async function withSignedUrls(
-  supabase: SupabaseClient,
-  meals: MealRecord[]
-): Promise<MealRecord[]> {
-  if (meals.length === 0) return meals;
-  const { data, error } = await supabase.storage
-    .from(MEAL_PHOTOS_BUCKET)
-    .createSignedUrls(
-      meals.map((m) => m.image_url),
-      SIGNED_URL_TTL_SECONDS
-    );
-  if (error || !data) return meals;
-  return meals.map((meal, i) => ({
-    ...meal,
-    image_url: data[i]?.signedUrl ?? meal.image_url,
-  }));
-}
+/** GET /api/meals?from=&to= lists meals in a time range, newest first. */
+export const GET = route(async (req, { store }) => {
+  const query = new URL(req.url).searchParams;
+  return { meals: await store.list(parseDate(query.get("from")), parseDate(query.get("to"))) };
+});
 
 /**
- * POST /api/meals — upload a meal photo, analyze it with Claude, and save it.
- * Expects multipart/form-data with a "photo" file field, and an
- * Authorization: Bearer <supabase access token> header.
- *
- * This route is a thin HTTP wrapper around analyzeFood() + saveMeal(). A
- * future Telegram bot webhook can call those same two functions directly
- * with an image it receives, without going through this route at all.
+ * POST /api/meals adds a meal.
+ * - Form data with a photo, a note, or both: the AI estimates it.
+ * - JSON with items: saved exactly as entered.
  */
-export async function POST(req: NextRequest) {
-  try {
-    const token = getBearerToken(req);
-    if (!token) {
-      return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-    }
-    const supabase = getSupabaseClientForToken(token);
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-    if (authError || !user) {
-      return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-    }
-
-    const formData = await req.formData();
-    const photo = formData.get("photo");
-    const mealTypeRaw = formData.get("mealType");
-
-    if (!photo || !(photo instanceof File)) {
-      return NextResponse.json({ error: "No photo provided" }, { status: 400 });
-    }
-    if (typeof mealTypeRaw !== "string" || !MEAL_TYPES.includes(mealTypeRaw as MealType)) {
-      return NextResponse.json({ error: "Invalid or missing meal type" }, { status: 400 });
-    }
-    const mealType = mealTypeRaw as MealType;
-
-    const arrayBuffer = await photo.arrayBuffer();
-    const imageBytes = Buffer.from(arrayBuffer);
-    const mimeType = photo.type || "image/jpeg";
-
-    const analysis = await analyzeFood(imageBytes, mimeType);
-    const meal = await saveMeal({ supabase, userId: user.id, imageBytes, mimeType, analysis, mealType });
-    const mealWithUrl = await withSignedUrl(supabase, meal);
-
-    return NextResponse.json({ meal: mealWithUrl });
-  } catch (err) {
-    console.error("POST /api/meals failed:", err);
-    return NextResponse.json({ error: errorMessage(err) }, { status: 500 });
+export const POST = route(async (req, ctx) => {
+  if (req.headers.get("content-type")?.includes("application/json")) {
+    const body = await readJson(req);
+    const meal = await ctx.store.create({
+      created_at: parseDate(body.created_at),
+      meal_type: parseMealType(body.meal_type),
+      items: parseItems(body.items),
+      confidence: null,
+      notes: "",
+      user_note: "",
+      ai_items: null,
+    });
+    return { meal };
   }
-}
 
-/**
- * GET /api/meals?from=<ISO>&to=<ISO> — list the signed-in user's meals in a
- * date range (used for the "today's log" view), newest first.
- */
-export async function GET(req: NextRequest) {
-  try {
-    const token = getBearerToken(req);
-    if (!token) {
-      return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-    }
-    const supabase = getSupabaseClientForToken(token);
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-    if (authError || !user) {
-      return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-    }
+  const form = await req.formData();
+  const created_at = parseDate(form.get("created_at"));
+  const meal_type = parseMealType(form.get("meal_type"));
+  const user_note = parseText(form.get("note"));
+  const file = form.get("photo");
 
-    const { searchParams } = new URL(req.url);
-    const from = searchParams.get("from");
-    const to = searchParams.get("to");
-
-    if (!from || !to) {
-      return NextResponse.json({ error: "Missing from/to query params" }, { status: 400 });
-    }
-
-    const { data, error } = await supabase
-      .from("meals")
-      .select("*")
-      .gte("created_at", from)
-      .lt("created_at", to)
-      .order("created_at", { ascending: false });
-
-    if (error) throw error;
-
-    const meals = await withSignedUrls(supabase, (data ?? []) as MealRecord[]);
-
-    return NextResponse.json({ meals });
-  } catch (err) {
-    console.error("GET /api/meals failed:", err);
-    return NextResponse.json({ error: errorMessage(err) }, { status: 500 });
+  let photo;
+  if (file instanceof File) {
+    if (file.size > MAX_PHOTO_BYTES) throw new AppError("That photo is over 10 MB.", 413);
+    photo = sniffImage(Buffer.from(await file.arrayBuffer())) ?? undefined;
+    if (!photo) throw new AppError("Use a JPEG, PNG, WebP or GIF photo.", 415);
   }
-}
+  if (!photo && !user_note) throw new AppError("Add a photo or describe the meal.");
+
+  const config = requireAi(ctx);
+  const history = await ctx.store.corrections(10);
+  const analysis = await analyzeMeal(config, { image: photo, note: user_note, history });
+  if (analysis.items.length === 0) {
+    throw new AppError(analysis.notes || "No food was found. Try a clearer photo or a description.", 422);
+  }
+
+  const meal = await ctx.store.create({
+    ...analysis,
+    created_at,
+    meal_type,
+    user_note,
+    ai_items: analysis.items,
+    photo,
+  });
+  return { meal };
+});

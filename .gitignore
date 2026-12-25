@@ -2,6 +2,7 @@
 node_modules
 .next
 out
+next-env.d.ts
 *.tsbuildinfo
 *.log
 
@@ -11,6 +12,7 @@ out
 .vercel
 .claude
 
-# personal photos and pasted screenshots
+# saved meals, personal photos and pasted screenshots
+data/
 TEST PHOTOS/
 .cp-images/
