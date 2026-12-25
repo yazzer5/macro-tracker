@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, messageOf, supabase } from "@/lib/client";
 import { addDays, dayKey, dayStart } from "@/lib/dates";
 import type { MealRecord, MealType, SettingsResponse } from "@/lib/types";
@@ -12,6 +12,16 @@ import { mealTypeForNow } from "./MealTypePicker";
 import SettingsDialog from "./SettingsDialog";
 
 type Open = { kind: "add" } | { kind: "settings" } | { kind: "manual"; type: MealType } | { kind: "meal"; meal: MealRecord };
+
+const MIN_REFRESH_MS = 5_000;
+
+async function fetchMeals(day: string) {
+  const query = new URLSearchParams({
+    from: dayStart(day).toISOString(),
+    to: dayStart(addDays(day, 1)).toISOString(),
+  });
+  return (await api<{ meals: MealRecord[] }>(`/api/meals?${query}`)).meals;
+}
 
 function dayLabel(day: string, today: string): string {
   if (day === today) return "Today";
@@ -34,6 +44,8 @@ export default function Dashboard() {
   const [open, setOpen] = useState<Open | null>(null);
   const [error, setError] = useState("");
   const [settingsError, setSettingsError] = useState("");
+  /** Counts meals saved or deleted here, so a list requested earlier isn't shown over them. */
+  const changes = useRef(0);
 
   // Moves on to the new day when the app is left open past midnight.
   useEffect(() => {
@@ -51,26 +63,50 @@ export default function Dashboard() {
     };
   }, [today]);
 
-  const loadMeals = useCallback(async (forDay: string) => {
-    const query = new URLSearchParams({
-      from: dayStart(forDay).toISOString(),
-      to: dayStart(addDays(forDay, 1)).toISOString(),
-    });
-    return (await api<{ meals: MealRecord[] }>(`/api/meals?${query}`)).meals;
-  }, []);
-
+  // Loads the day's meals, and again when the user comes back to the tab, because
+  // photo links expire and meals may have been added on another device.
   useEffect(() => {
     let current = true;
+    let started = 0;
+    let shown = 0;
+    let startedAt = 0;
+
+    async function load() {
+      const id = ++started;
+      startedAt = Date.now();
+      try {
+        let loaded: MealRecord[];
+        let seen: number;
+        do {
+          // Ask again if a meal was changed here meanwhile, as the answer may predate it.
+          seen = changes.current;
+          loaded = await fetchMeals(day);
+        } while (current && seen !== changes.current);
+        if (!current || id < shown) return;
+        shown = id;
+        setMeals(loaded);
+        setError("");
+      } catch (err) {
+        // A failed refresh leaves the meals already shown alone.
+        if (current && !shown) setError(messageOf(err));
+      }
+    }
+
+    function refresh() {
+      const elapsed = Date.now() - startedAt;
+      const justLoaded = elapsed >= 0 && elapsed < MIN_REFRESH_MS;
+      if (document.visibilityState === "visible" && !justLoaded) void load();
+    }
+
     setMeals(null);
     setError("");
-    loadMeals(day).then(
-      (loaded) => current && setMeals(loaded),
-      (err) => current && setError(messageOf(err))
-    );
+    void load();
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       current = false;
+      document.removeEventListener("visibilitychange", refresh);
     };
-  }, [day, loadMeals]);
+  }, [day]);
 
   useEffect(() => {
     api<SettingsResponse>("/api/settings").then(setSettings, (err) => setSettingsError(messageOf(err)));
@@ -78,11 +114,17 @@ export default function Dashboard() {
 
   /** Puts a new or changed meal in the list, or drops it if it moved to another day. */
   function showMeal(meal: MealRecord) {
+    changes.current++;
     setMeals((all) => {
       const others = (all ?? []).filter((m) => m.id !== meal.id);
       if (dayKey(new Date(meal.created_at)) !== day) return others;
       return [...others, meal].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
     });
+  }
+
+  function dropMeal(id: string) {
+    changes.current++;
+    setMeals((all) => all?.filter((m) => m.id !== id) ?? null);
   }
 
   const aiReady = settings?.ai.ready ?? false;
@@ -183,7 +225,7 @@ export default function Dashboard() {
           newMeal={{ day, type: open.kind === "manual" ? open.type : mealTypeForNow() }}
           aiReady={aiReady}
           onSaved={showMeal}
-          onDeleted={(id) => setMeals((all) => all?.filter((m) => m.id !== id) ?? null)}
+          onDeleted={dropMeal}
           onClose={close}
         />
       )}
