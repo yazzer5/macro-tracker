@@ -17,12 +17,6 @@ const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const globals = globalThis as { macroTrackerStore?: LocalStore };
 
 function localStore(): LocalStore {
-  if (process.env.VERCEL) {
-    throw new AppError(
-      "This deployment needs Supabase, because files saved on Vercel don't last. See docs/supabase.md.",
-      503
-    );
-  }
   globals.macroTrackerStore ??= new LocalStore(
     path.resolve(/* turbopackIgnore: true */ process.env.DATA_DIR || "data")
   );
@@ -37,6 +31,12 @@ export interface Context {
 
 async function openContext(req: Request): Promise<Context> {
   if (!supabaseUrl || !supabaseKey) {
+    if (process.env.VERCEL) {
+      throw new AppError(
+        "This deployment needs Supabase, because files saved on Vercel don't last. See docs/supabase.md.",
+        503
+      );
+    }
     assertLocalRequest(req.headers, process.env.ALLOWED_HOSTS);
     const local = localStore();
     return { store: local, local };
