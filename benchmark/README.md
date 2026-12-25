@@ -15,7 +15,7 @@ After changing the prompt or the analysis code, give the run a new `--name`. Oth
 
 ## The meals
 
-The meals come from [Nutrition5k](https://github.com/google-research-datasets/Nutrition5k) by Google Research, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each plate was built one ingredient at a time on a scale. The photos aren't kept in this repository.
+The meals come from [Nutrition5k](https://github.com/google-research-datasets/Nutrition5k) by Google Research, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Plates were weighed as each food was added, and mixed dishes were split into ingredients using their recipes. We skip plates under 100 g or 100 kcal, and plates whose labelled calories differ from their own macros by more than 20%, because those labels are wrong (the dataset's "fish" entry is one cause). The photos aren't kept in this repository.
 
 - **`tune`** is for improving the app. Look at it as much as you like.
 - **`test`** is only for published results. Tuning the app against it would make its numbers meaningless.
@@ -46,4 +46,5 @@ Add `"note"` to test a photo together with what you'd type.
 ## Limits
 
 - Nutrition5k is Californian cafeteria food, photographed from straight above. Phone photos at home may do better or worse.
+- Some of the true weight can't be seen, such as oil in a dressing. No AI will get to zero error.
 - The dataset is public, so an AI may have seen some of it in training. Meals you weigh yourself don't have that problem.

@@ -44,6 +44,13 @@ function readDishes(csv: string): Map<string, Meal["truth"]> {
   return dishes;
 }
 
+/** Skips nearly empty plates, and labels whose calories contradict their own macros. */
+function usable(t: Meal["truth"]): boolean {
+  if (t.grams < 100 || t.grams > 1500 || t.calories < 100) return false;
+  const fromMacros = 4 * t.protein_g + 4 * t.carbs_g + 9 * t.fat_g;
+  return Math.abs(fromMacros - t.calories) <= 0.2 * t.calories;
+}
+
 const [ids, cafe1, cafe2] = await Promise.all([
   download(`dish_ids/splits/${SPLITS[split]}`),
   download("metadata/dish_metadata_cafe1.csv"),
@@ -57,10 +64,9 @@ const order = (id: string) => createHash("sha256").update(id).digest("hex");
 const queue = ids
   .toString()
   .split(/\s+/)
-  // Some scans are of a nearly empty plate, and a few have broken labels.
   .filter((id) => {
     const t = dishes.get(id);
-    return t && t.grams >= 100 && t.grams <= 1500 && t.calories >= 100 && t.calories <= t.grams * 9;
+    return t && usable(t);
   })
   .sort((a, b) => (order(a) < order(b) ? -1 : 1));
 
