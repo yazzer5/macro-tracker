@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { analyzeMeal, buildPrompt, parseAnalysis, parseCorrection } from "../lib/ai/analyzeMeal";
-import { aiConfigFromEnv, describeAi, parseAiConfig } from "../lib/ai/config";
+import { aiConfigFromEnv, describeAi, parseAiConfig, withEnvKey } from "../lib/ai/config";
 
 const reply = JSON.stringify({
   items: [{ name: "Rice", grams: 200, per_100g: { calories: 130, protein_g: 2.7, carbs_g: 28, fat_g: 0.3, fiber_g: 0.4 } }],
@@ -88,6 +88,33 @@ describe("AI settings", () => {
     const saved = parseAiConfig({ provider: "openai-compatible", baseUrl: "https://a.test/v1/", model: "m", apiKey: "secret" }, null);
     expect(parseAiConfig({ ...saved, model: "n", apiKey: "" }, saved).apiKey).toBe("secret");
     expect(parseAiConfig({ ...saved, baseUrl: "https://b.test/v1", apiKey: "" }, saved).apiKey).toBeUndefined();
+  });
+
+  it("keeps using the environment's key when only the model changes, without saving it", () => {
+    const env = { AI_BASE_URL: "https://a.test/v1/", AI_MODEL: "m", AI_API_KEY: "secret" };
+    const current = aiConfigFromEnv(env)!;
+    const saved = parseAiConfig({ ...current, model: "n", apiKey: "" }, null, env);
+    expect(saved).toMatchObject({ model: "n", apiKey: undefined });
+    expect(withEnvKey(saved, env)).toMatchObject({ model: "n", apiKey: "secret" });
+    expect(withEnvKey(saved, { ...env, AI_API_KEY: "rotated" }).apiKey).toBe("rotated");
+    expect(withEnvKey({ ...saved, apiKey: "own" }, env).apiKey).toBe("own");
+  });
+
+  it("uses the environment's key only for the server it was entered for", () => {
+    const env = { AI_BASE_URL: "https://a.test/v1", AI_MODEL: "m", AI_API_KEY: "secret" };
+    const other = parseAiConfig({ provider: "openai-compatible", baseUrl: "https://b.test/v1", model: "m", apiKey: "" }, null, env);
+    expect(withEnvKey(other, env).apiKey).toBeUndefined();
+    expect(withEnvKey(other, { ANTHROPIC_API_KEY: "secret" }).apiKey).toBeUndefined();
+    expect(withEnvKey(other, { AI_PROVIDER: "typo", AI_API_KEY: "secret" }).apiKey).toBeUndefined();
+    expect(() => parseAiConfig({ provider: "anthropic", model: "m", apiKey: "" }, null, env)).toThrow(/Anthropic API key/);
+  });
+
+  it("doesn't ask for the Anthropic key again when the environment has it", () => {
+    const env = { ANTHROPIC_API_KEY: "secret" };
+    const saved = parseAiConfig({ provider: "anthropic", model: "m", apiKey: "" }, null, env);
+    expect(saved.apiKey).toBeUndefined();
+    expect(withEnvKey(saved, env).apiKey).toBe("secret");
+    expect(describeAi(withEnvKey(saved, {}), "saved", true)).toMatchObject({ ready: false, hasKey: false });
   });
 
   it("never sends the key to the browser", () => {

@@ -1,7 +1,7 @@
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { aiConfigFromEnv, describeAi } from "./ai/config";
+import { aiConfigFromEnv, describeAi, withEnvKey } from "./ai/config";
 import { AppError } from "./errors";
 import { assertLocalRequest } from "./localAccess";
 import { LocalStore } from "./storage/local";
@@ -73,15 +73,15 @@ export function route<P>(
   };
 }
 
-/** Settings saved in the app win over environment variables. */
+/** Settings saved in the app win over environment variables, which can still supply the key. */
 export function currentAi({ local }: Context): { config: AiConfig | null; status: AiStatus } {
   const saved = local?.getAiConfig() ?? null;
-  const config = saved ?? aiConfigFromEnv();
+  const config = saved ? withEnvKey(saved) : aiConfigFromEnv();
   return { config, status: describeAi(config, saved ? "saved" : "env", local !== null) };
 }
 
 export function requireAi(ctx: Context): AiConfig {
-  const { config } = currentAi(ctx);
-  if (!config) throw new AppError("Connect an AI in Settings first, or enter the meal yourself.", 409);
+  const { config, status } = currentAi(ctx);
+  if (!config || !status.ready) throw new AppError("Connect an AI in Settings first, or enter the meal yourself.", 409);
   return config;
 }

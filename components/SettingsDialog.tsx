@@ -57,7 +57,7 @@ export default function SettingsDialog({ settings, onSaved, onClose }: Props) {
   const [busy, setBusy] = useState<"" | "save" | "test">("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const keepsKey = ai.source === "saved" && ai.hasKey && ai.provider === preset.provider && (ai.baseUrl ?? "") === baseUrl;
+  const keepsKey = ai.hasKey && ai.provider === preset.provider && (ai.baseUrl ?? "") === baseUrl;
 
   function choosePreset(id: string) {
     const next = PRESETS.find((p) => p.id === id)!;
@@ -173,9 +173,9 @@ export default function SettingsDialog({ settings, onSaved, onClose }: Props) {
                   value={apiKey}
                   onChange={changeAi(setApiKey)}
                   autoComplete="off"
-                  placeholder={keepsKey ? "Saved. Leave blank to keep it" : ""}
+                  placeholder={keepsKey ? "Already set. Leave blank to keep it" : ""}
                 />
-                <small>Stored on the computer running this app, and sent only to the provider above.</small>
+                <small>A key entered here is stored on the computer running this app, and sent only to the provider above.</small>
               </label>
             </>
           ) : (
