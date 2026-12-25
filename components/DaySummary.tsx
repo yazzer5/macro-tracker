@@ -34,7 +34,8 @@ interface Props {
 
 export default function DaySummary({ meals, targets, onSetTargets }: Props) {
   const total = sumNutrients(meals.map(mealNutrients));
-  const left = targets.calories ? targets.calories - total.calories : null;
+  // Taken from the rounded total, so eaten and left add up to the target on screen.
+  const left = targets.calories ? targets.calories - Math.round(total.calories) : null;
 
   return (
     <section className="summary" aria-label="Day totals">
