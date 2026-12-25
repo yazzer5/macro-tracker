@@ -21,20 +21,22 @@ AI_MODEL=claude-opus-5-6
 ## Ollama (free, on your computer)
 
 1. Install [Ollama](https://ollama.com/download).
-2. Download a model that reads images. The 8B version needs roughly 8 GB of graphics memory; `qwen3-vl:4b` is lighter and less accurate.
+2. Download a model that reads images. The 8B version needs roughly 8 GB of graphics memory; `qwen3-vl:4b-instruct` is lighter and less accurate.
 
    ```bash
-   ollama pull qwen3-vl:8b
+   ollama pull qwen3-vl:8b-instruct
    ```
 
 3. In Settings, choose **Ollama (local)** and enter the model name.
 
-If answers are cut off or badly formatted, raise the context length: set `OLLAMA_CONTEXT_LENGTH=8192` and restart Ollama.
+Keep the `-instruct` part of the name. Plain `qwen3-vl:8b` thinks at length first, and in our tests it ran out of room before answering.
+
+If answers are still cut off, raise the context length: set `OLLAMA_CONTEXT_LENGTH=8192` and restart Ollama.
 
 ```bash
 AI_PROVIDER=openai-compatible
 AI_BASE_URL=http://localhost:11434/v1
-AI_MODEL=qwen3-vl:8b
+AI_MODEL=qwen3-vl:8b-instruct
 ```
 
 `localhost` means the computer the app runs on. A copy hosted on Vercel can't reach Ollama on your PC.

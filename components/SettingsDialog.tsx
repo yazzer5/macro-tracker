@@ -26,7 +26,7 @@ const PRESETS: Preset[] = [
   { id: "claude", label: "Claude", provider: "anthropic", baseUrl: "", model: "claude-opus-5-6", key: "required" },
   { id: "openai", label: "OpenAI", provider: "openai-compatible", baseUrl: "https://api.openai.com/v1", model: "", key: "required" },
   { id: "openrouter", label: "OpenRouter", provider: "openai-compatible", baseUrl: "https://openrouter.ai/api/v1", model: "", key: "required" },
-  { id: "ollama", label: "Ollama (local)", provider: "openai-compatible", baseUrl: "http://localhost:11434/v1", model: "qwen3-vl:8b", key: "optional" },
+  { id: "ollama", label: "Ollama (local)", provider: "openai-compatible", baseUrl: "http://localhost:11434/v1", model: "qwen3-vl:8b-instruct", key: "optional" },
   { id: "lmstudio", label: "LM Studio (local)", provider: "openai-compatible", baseUrl: "http://localhost:1234/v1", model: "", key: "optional" },
   { id: "other", label: "Other compatible server", provider: "openai-compatible", baseUrl: "", model: "", key: "optional" },
 ];
