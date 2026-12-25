@@ -106,6 +106,9 @@ export default function MealDialog({ meal, newMeal, aiReady, onSaved, onDeleted,
     }));
     // Only send the time if it changed, because the input drops the seconds.
     const timeChanged = when !== savedWhen;
+    if (timeChanged && new Date(when) > new Date()) {
+      throw new Error("A meal can't be in the future. Choose an earlier time.");
+    }
     const res = await api<{ meal: MealRecord }>(meal ? `/api/meals/${meal.id}` : "/api/meals", {
       method: meal ? "PATCH" : "POST",
       json: {

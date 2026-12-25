@@ -2,7 +2,7 @@ import { analyzeMeal } from "@/lib/ai/analyzeMeal";
 import { AppError } from "@/lib/errors";
 import { requireAi, route } from "@/lib/server";
 import { sniffImage } from "@/lib/storage/shared";
-import { parseDate, parseItems, parseMealType, parseText, readJson } from "@/lib/validation";
+import { parseDate, parseItems, parseMealTime, parseMealType, parseText, readJson } from "@/lib/validation";
 
 export const maxDuration = 300;
 
@@ -23,7 +23,7 @@ export const POST = route(async (req, ctx) => {
   if (req.headers.get("content-type")?.includes("application/json")) {
     const body = await readJson(req);
     const meal = await ctx.store.create({
-      created_at: parseDate(body.created_at),
+      created_at: parseMealTime(body.created_at),
       meal_type: parseMealType(body.meal_type),
       items: parseItems(body.items),
       confidence: null,
@@ -37,7 +37,7 @@ export const POST = route(async (req, ctx) => {
   const form = await req.formData().catch(() => {
     throw new AppError("The request wasn't valid form data.");
   });
-  const created_at = parseDate(form.get("created_at"));
+  const created_at = parseMealTime(form.get("created_at"));
   const meal_type = parseMealType(form.get("meal_type"));
   const user_note = parseText(form.get("note"));
   const file = form.get("photo");
