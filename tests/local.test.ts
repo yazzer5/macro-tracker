@@ -50,6 +50,14 @@ describe("local storage", () => {
     expect(await store.corrections(10)).toEqual([{ before: [rice], after: [bigger] }]);
   });
 
+  it("clears the saved AI settings and keeps the targets", async () => {
+    await store.saveTargets({ calories: 2000 });
+    store.saveAiConfig({ provider: "anthropic", model: "m", apiKey: "k" });
+    store.clearAiConfig();
+    expect(store.getAiConfig()).toBeNull();
+    expect(await store.getTargets()).toEqual({ calories: 2000 });
+  });
+
   it("stores a photo and deletes it with the meal", async () => {
     const { id, photo_url } = await store.create(meal({ photo: { bytes: jpeg, mimeType: "image/jpeg" } }));
     expect(photo_url).toBe(`/api/meals/${id}/photo`);

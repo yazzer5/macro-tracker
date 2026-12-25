@@ -150,6 +150,10 @@ export class LocalStore implements MealStore {
     this.saveSetting("ai", config);
   }
 
+  clearAiConfig() {
+    this.db.prepare("delete from settings where key = 'ai'").run();
+  }
+
   private photoPath(file: string) {
     return path.join(/* turbopackIgnore: true */ this.photoDir, file);
   }
