@@ -138,7 +138,14 @@ async function callOpenAiCompatible(config: AiConfig, req: ModelRequest): Promis
   }
 
   const data = await res.json().catch(() => null);
-  const text = data?.choices?.[0]?.message?.content;
+  const choice = data?.choices?.[0];
+  if (choice?.finish_reason === "length") {
+    throw new AppError(
+      "The AI ran out of room before finishing its answer. Use a model that doesn't think first, or raise its context length.",
+      502
+    );
+  }
+  const text = choice?.message?.content;
   if (typeof text !== "string" || !text.trim()) {
     throw new AppError("The AI server sent back an empty answer.", 502);
   }

@@ -2,7 +2,9 @@
 
 Take a photo of a meal and get its calories, protein, carbs, fat and fiber. Fix anything the AI got wrong, and track the day against your targets.
 
-You run your own copy, with your own AI key or a model on your own computer. Your meals stay with you.
+You run your own copy, with your own AI key or a model on your own computer. Your meals are saved in your own copy. If you connect an online AI, it receives the photos and descriptions you ask it to estimate, along with your recent corrections.
+
+![The day view: 1,960 of 2,200 kcal eaten, progress bars for protein, carbs, fat and fiber, and a list of four meals with their calories and macros](docs/images/day.png)
 
 ## What it does
 
@@ -12,6 +14,13 @@ You run your own copy, with your own AI key or a model on your own computer. You
 - Lets you enter meals by hand, with no AI at all.
 - Tracks daily targets for calories, protein, carbs, fat and fiber.
 - Works with Claude, OpenAI, OpenRouter, Ollama, LM Studio, or any server with an OpenAI-compatible API.
+
+<p>
+  <img src="docs/images/edit-meal.png" width="300" alt="Editing a meal on a phone: each food has a weight, calories and macros that can be changed, with the meal's total above them">
+  <img src="docs/images/correct-meal.png" width="300" alt="Further down the same screen: a box to tell the AI what's wrong, a button to estimate again, and the meal's type and time">
+</p>
+
+The meals in these screenshots are samples, with drawings instead of photos. The numbers aren't real AI estimates.
 
 ## Quick start
 
@@ -35,7 +44,7 @@ Open <http://localhost:3000>, then open Settings (top right) to connect an AI. T
 |---|---|---|
 | Best for | Trying it out, full privacy, local models | Using it from your phone anywhere |
 | Accounts needed | None | Supabase and a host such as Vercel, both with free plans |
-| Login | None, so only your own devices can open it | Email and password |
+| Login | None, so keep it on your own computer or home network | Email and password |
 | Meals are saved | In the `data` folder | In your Supabase project |
 | AI is set up | In the app's settings | With environment variables |
 
@@ -63,6 +72,8 @@ Treat the numbers as estimates. A photo can't show weight, hidden oil or what is
 4. Use a capable model. Small local models misjudge portions more often.
 
 The AI only identifies foods, their weights and their nutrients per 100 g. The app does the arithmetic itself and corrects values that are physically impossible.
+
+The [accuracy benchmark](benchmark/README.md) measures the error on meals whose real weights are known. We'll publish results here once we have them.
 
 This is not medical advice. Don't use it for decisions such as insulin dosing.
 

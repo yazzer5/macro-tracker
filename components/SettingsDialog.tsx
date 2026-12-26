@@ -26,7 +26,7 @@ const PRESETS: Preset[] = [
   { id: "claude", label: "Claude", provider: "anthropic", baseUrl: "", model: "claude-opus-5-6", key: "required" },
   { id: "openai", label: "OpenAI", provider: "openai-compatible", baseUrl: "https://api.openai.com/v1", model: "", key: "required" },
   { id: "openrouter", label: "OpenRouter", provider: "openai-compatible", baseUrl: "https://openrouter.ai/api/v1", model: "", key: "required" },
-  { id: "ollama", label: "Ollama (local)", provider: "openai-compatible", baseUrl: "http://localhost:11434/v1", model: "qwen3-vl:8b", key: "optional" },
+  { id: "ollama", label: "Ollama (local)", provider: "openai-compatible", baseUrl: "http://localhost:11434/v1", model: "qwen3-vl:8b-instruct", key: "optional" },
   { id: "lmstudio", label: "LM Studio (local)", provider: "openai-compatible", baseUrl: "http://localhost:1234/v1", model: "", key: "optional" },
   { id: "other", label: "Other compatible server", provider: "openai-compatible", baseUrl: "", model: "", key: "optional" },
 ];
@@ -54,10 +54,11 @@ export default function SettingsDialog({ settings, onSaved, onClose }: Props) {
   const [baseUrl, setBaseUrl] = useState(ai.baseUrl ?? preset.baseUrl);
   const [apiKey, setApiKey] = useState("");
   const [aiChanged, setAiChanged] = useState(false);
-  const [busy, setBusy] = useState<"" | "save" | "test">("");
+  const [busy, setBusy] = useState<"" | "save" | "test" | "clear">("");
+  const [confirmClear, setConfirmClear] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const keepsKey = ai.source === "saved" && ai.hasKey && ai.provider === preset.provider && (ai.baseUrl ?? "") === baseUrl;
+  const keepsKey = ai.hasKey && ai.provider === preset.provider && (ai.baseUrl ?? "") === baseUrl;
 
   function choosePreset(id: string) {
     const next = PRESETS.find((p) => p.id === id)!;
@@ -104,6 +105,31 @@ export default function SettingsDialog({ settings, onSaved, onClose }: Props) {
       setMessage({
         ok: true,
         text: `Connected. It put a 120 g banana at ${Math.round(result.calories)} kcal (about 107 is right).`,
+      });
+    } catch (err) {
+      setMessage({ ok: false, text: messageOf(err) });
+    }
+    setBusy("");
+  }
+
+  async function clearAi() {
+    setBusy("clear");
+    setMessage(null);
+    try {
+      const cleared = await api<SettingsResponse>("/api/settings", { method: "PUT", json: { ai: null } });
+      onSaved(cleared);
+      const next = presetFor(cleared.ai);
+      setPreset(next);
+      setModel(cleared.ai.model ?? next.model);
+      setBaseUrl(cleared.ai.baseUrl ?? next.baseUrl);
+      setApiKey("");
+      setAiChanged(false);
+      setConfirmClear(false);
+      setMessage({
+        ok: true,
+        text: cleared.ai.ready
+          ? `Cleared. Using ${cleared.ai.model} from the environment variables.`
+          : "Cleared. No AI is connected.",
       });
     } catch (err) {
       setMessage({ ok: false, text: messageOf(err) });
@@ -173,9 +199,9 @@ export default function SettingsDialog({ settings, onSaved, onClose }: Props) {
                   value={apiKey}
                   onChange={changeAi(setApiKey)}
                   autoComplete="off"
-                  placeholder={keepsKey ? "Saved. Leave blank to keep it" : ""}
+                  placeholder={keepsKey ? "Already set. Leave blank to keep it" : ""}
                 />
-                <small>Stored on the computer running this app, and sent only to the provider above.</small>
+                <small>A key entered here is stored on the computer running this app, and sent only to the provider above.</small>
               </label>
             </>
           ) : (
@@ -187,6 +213,25 @@ export default function SettingsDialog({ settings, onSaved, onClose }: Props) {
           <button type="button" className="button" onClick={test} disabled={!ai.editable && !ai.ready}>
             {busy === "test" ? "Testing…" : ai.editable ? "Save and test connection" : "Test connection"}
           </button>
+          {ai.editable &&
+            ai.source === "saved" &&
+            (confirmClear ? (
+              <div className="confirm">
+                <p>Clear the saved AI settings, including any saved key? Environment variables are used instead, if set.</p>
+                <div className="row">
+                  <button type="button" className="button" onClick={() => setConfirmClear(false)}>
+                    Keep them
+                  </button>
+                  <button type="button" className="button danger" onClick={clearAi}>
+                    {busy === "clear" ? "Clearing…" : "Clear settings"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" className="link danger" onClick={() => setConfirmClear(true)}>
+                Clear saved AI settings
+              </button>
+            ))}
         </fieldset>
 
         {message && (

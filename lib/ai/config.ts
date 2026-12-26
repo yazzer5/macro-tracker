@@ -5,9 +5,14 @@ export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-6";
 
 type Env = Record<string, string | undefined>;
 
+const envProvider = (env: Env) =>
+  env.AI_PROVIDER?.trim() || (env.AI_BASE_URL ? "openai-compatible" : "anthropic");
+
+const trimAddress = (url: string) => url.trim().replace(/\/+$/, "");
+
 /** Reads the AI settings from environment variables, or null if none are set. */
 export function aiConfigFromEnv(env: Env = process.env): AiConfig | null {
-  const provider = env.AI_PROVIDER?.trim() || (env.AI_BASE_URL ? "openai-compatible" : "anthropic");
+  const provider = envProvider(env);
   if (provider === "anthropic") {
     const apiKey = env.AI_API_KEY || env.ANTHROPIC_API_KEY;
     if (!apiKey) return null;
@@ -17,7 +22,7 @@ export function aiConfigFromEnv(env: Env = process.env): AiConfig | null {
     if (!env.AI_BASE_URL || !env.AI_MODEL) return null;
     return {
       provider,
-      baseUrl: env.AI_BASE_URL,
+      baseUrl: trimAddress(env.AI_BASE_URL),
       model: env.AI_MODEL,
       apiKey: env.AI_API_KEY || undefined,
     };
@@ -25,12 +30,28 @@ export function aiConfigFromEnv(env: Env = process.env): AiConfig | null {
   throw new AppError(`AI_PROVIDER must be "anthropic" or "openai-compatible", not "${provider}".`, 500);
 }
 
+const sameServer = (a: AiConfig | null, b: AiConfig) =>
+  a?.provider === b.provider && a.baseUrl === b.baseUrl;
+
 /**
- * Validates settings submitted from the app. A blank key keeps the saved one,
- * but only while the provider and address are unchanged, so a key is never
- * sent to a server it wasn't entered for.
+ * Fills in the environment's key for saved settings that have none, but only
+ * when the environment names the same provider and address. The key is looked
+ * up each time rather than saved, so changing it there keeps working.
  */
-export function parseAiConfig(input: unknown, saved: AiConfig | null): AiConfig {
+export function withEnvKey(config: AiConfig, env: Env = process.env): AiConfig {
+  // Checking the provider first keeps a mistyped AI_PROVIDER from breaking saved settings.
+  if (config.apiKey || envProvider(env) !== config.provider) return config;
+  const fromEnv = aiConfigFromEnv(env);
+  return sameServer(fromEnv, config) ? { ...config, apiKey: fromEnv?.apiKey } : config;
+}
+
+/**
+ * Validates settings submitted from the app. A blank key keeps the current one,
+ * but only while the provider and address are unchanged, so a key is never
+ * sent to a server it wasn't entered for. A key from the environment is left
+ * out of the result, and withEnvKey adds it when it's needed.
+ */
+export function parseAiConfig(input: unknown, saved: AiConfig | null, env: Env = process.env): AiConfig {
   const v = (input ?? {}) as Record<string, unknown>;
   const text = (x: unknown) => (typeof x === "string" ? x.trim() : "");
 
@@ -43,7 +64,7 @@ export function parseAiConfig(input: unknown, saved: AiConfig | null): AiConfig 
 
   let baseUrl: string | undefined;
   if (provider === "openai-compatible") {
-    baseUrl = text(v.baseUrl).replace(/\/+$/, "");
+    baseUrl = trimAddress(text(v.baseUrl));
     let url: URL;
     try {
       url = new URL(baseUrl);
@@ -55,12 +76,13 @@ export function parseAiConfig(input: unknown, saved: AiConfig | null): AiConfig 
     }
   }
 
-  const sameServer = saved?.provider === provider && saved.baseUrl === baseUrl;
-  const apiKey = text(v.apiKey) || (sameServer ? saved?.apiKey : undefined);
-  if (provider === "anthropic" && !apiKey) throw new AppError("Enter your Anthropic API key.");
-
-  return { provider, model, baseUrl, apiKey };
+  const config: AiConfig = { provider, model, baseUrl, apiKey: text(v.apiKey) || undefined };
+  if (!config.apiKey && sameServer(saved, config)) config.apiKey = saved?.apiKey;
+  if (lacksRequiredKey(withEnvKey(config, env))) throw new AppError("Enter your Anthropic API key.");
+  return config;
 }
+
+const lacksRequiredKey = (config: AiConfig) => config.provider === "anthropic" && !config.apiKey;
 
 export function describeAi(
   config: AiConfig | null,
@@ -68,7 +90,7 @@ export function describeAi(
   editable: boolean
 ): AiStatus {
   return {
-    ready: config !== null,
+    ready: config !== null && !lacksRequiredKey(config),
     editable,
     source: config ? source : null,
     provider: config?.provider ?? null,

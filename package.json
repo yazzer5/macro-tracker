@@ -7,7 +7,10 @@
     "start": "next start -H localhost",
     "start:lan": "next start -H 0.0.0.0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "benchmark": "tsx --env-file-if-exists=.env.local benchmark/run.mts",
+    "benchmark:compare": "tsx benchmark/compare.mts",
+    "benchmark:fetch": "tsx benchmark/fetch-nutrition5k.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
@@ -22,6 +25,7 @@
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   },

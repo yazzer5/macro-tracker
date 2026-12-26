@@ -39,7 +39,7 @@ The Supabase values are meant to be public. The AI key is not: only the server r
 
 ## 4. Try it on your computer
 
-Copy `.env.example` to `.env.local`, fill in those values, then:
+Copy `.env.example` to `.env.local`. Fill in those values, removing the `# ` in front of each one you use, then:
 
 ```bash
 npm run build
